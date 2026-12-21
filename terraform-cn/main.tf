@@ -296,7 +296,7 @@ resource "aws_lb_listener_rule" "auth" {
   }
   condition {
     path_pattern {
-      values = ["/v1/desktop/*", "/.well-known/*"]
+      values = ["/v1/desktop/*", "/.well-known/*", "/v1/server-sign-in/*"]
     }
   }
 }
