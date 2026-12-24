@@ -9,7 +9,7 @@
 ```
 手机 / Mac ──HTTPS/WSS──▶ CloudFront (dxxxx.cloudfront.net)
                              │  /v1/admin/*            → 边缘直接 404（CloudFront Function）
-                             │  /v1/desktop/*, /.well-known/* → VPC origin :8787  auth
+                             │  /v1/desktop/*, /.well-known/*, /v1/server-sign-in/* → VPC origin :8787  auth
                              │  其他                    → VPC origin :8080  relay
                              ▼
                  私有子网 EC2（无公网 IP，t4g.small）
@@ -36,7 +36,7 @@ cd ~/code/orca-selfhost
 
 最后会打印 **Relay URL** 和 **登录密码（只显示一次，记下来）**。
 
-验证（9 项全过才算部署成功）：
+验证（14 项全过才算部署成功）：
 
 ```bash
 node smoke-test.mjs https://dxxxx.cloudfront.net '<登录密码>'
@@ -79,6 +79,20 @@ node smoke-test.mjs https://dxxxx.cloudfront.net '<登录密码>'
    切回官方 relay：`./macos/install-env.sh --uninstall`，再重开 Orca。
 3. 在 Orca 里**新建一个本地 profile** 再登录（换了登录服务后，官方账号的登录态会失效）。浏览器会打开 “Orca relay sign-in”，输入密码。
 4. 移动端配对选 **Anywhere / Relay**，手机扫码即可——二维码里带了 relay 地址，手机不用任何设置。
+
+## 无界面服务器接入（`orca auth login`）
+
+SSH 拉起的 orcad 没有浏览器，用服务器登录：orcad 的环境里同样设置 `ORCA_CLOUD_API_URL` / `ORCA_CLOUD_CLIENT_ID=orca-desktop` / `ORCA_RELAY_URL` 指向分发域名，然后在服务器上执行：
+
+```bash
+orca auth login
+```
+
+终端会打印一个 `https://dxxxx.cloudfront.net/v1/desktop/auth/server-sign-in/verify?request=...` 链接和一个 `XXXX-XXXX` 代码。在任意浏览器打开链接，确认页面上的代码和终端一致，输入登录密码点 **Approve**，终端会自己完成登录。之后 `orca pair --mobile --relay` 打印二维码给手机扫。
+
+- 链接打不开时，也可以直接打开 `https://dxxxx.cloudfront.net/v1/desktop/auth/server-sign-in/verify`，手动输入代码。
+- 请求 10 分钟过期；在页面点 **Deny** 或在终端按 Ctrl+C 都会结束这次请求。
+- 服务器的 `ORCA_CLOUD_SERVER_CLIENT_ID` 一般不用设；设了的话 auth 这边要用同样的值设置 `AUTH_SERVER_CLIENT_ID`（默认 `orca-server`）。
 
 ## 测试清单
 
@@ -126,6 +140,7 @@ aws ssm send-command --region ap-east-1 --instance-ids <InstanceId> \
 ## 安全设计
 
 - auth：PKCE（S256）校验、授权码一次性、5 分钟过期；重定向地址只允许 `http://127.0.0.1:*/auth/callback`；登录失败 15 分钟内 10 次即限流。
+- 服务器登录：批准页要输入同一个登录密码（和桌面登录共用限流）；批准后签发的授权码同样一次性、5 分钟过期，并绑定这次请求的 PKCE challenge、state、nonce 和回传的 redirectUri。claimToken 是 256 位随机数，只存哈希，比较用常数时间；requestId 或 claimToken 不对时一律返回同样的 404。手动输入代码时，错误 15 分钟内 10 次即限流。轮询快于间隔会收到 `slow_down`。同时最多 20 个待批准请求。请求只存在内存里，auth 重启后进行中的登录要重来。
 - relay token：ES256 JWT，15 分钟有效；只给能证明持有对应主机公钥的 `relayHostId` 签（`relayHostId = sha256(公钥)` 的前 16 位）。
 - access / refresh token 与 relay token 用不同的密钥签发；relay 只接受 `aud=orca-relay` + `purpose=host-control` 的 token。
 - relay 的 `/v1/admin/*` 运维接口在 CloudFront 边缘就返回 404；即便漏过，它们也只认 Google 签发的服务账号身份，这里配置的是不存在的占位账号。
@@ -153,9 +168,9 @@ aws ssm send-command --region ap-east-1 --instance-ids <InstanceId> \
 | `cloudformation/` | **推荐**：一键部署模板 + `deploy.sh` |
 | `terraform-hk/` | 同架构的 Terraform 版本 |
 | `terraform-cn/` | AWS 中国区版本（CloudFront 中国 + ALB + IAM 证书），需要 AWS 中国接入备案的域名 |
-| `auth/server.mjs` | 单用户登录 + relay token 签发 |
+| `auth/server.mjs` | 单用户登录（桌面 + 无界面服务器）+ relay token 签发；测试：`cd auth && npm test` |
 | `host/` | 机器上的安装脚本和 systemd 单元 |
 | `build-artifacts.sh` | 本机打包并上传到 S3 |
 | `docs/upgrading.md` | 升级 Orca / relay 的兼容性说明与排查 |
-| `smoke-test.mjs` | 端到端验证（模拟桌面端完整流程 + WebSocket 升级） |
+| `smoke-test.mjs` | 端到端验证（模拟桌面端和无界面服务器登录的完整流程 + WebSocket 升级） |
 | `macos/install-env.sh` | 本机一次性设置：让 Orca 始终连自建 relay（LaunchAgent） |

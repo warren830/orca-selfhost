@@ -30,7 +30,7 @@ cd ~/code/orca-selfhost
 node smoke-test.mjs https://<你的分发域名>.cloudfront.net '<登录密码>'
 ```
 
-- **9 项全过**：服务端没问题，问题出在新版桌面端的变化上。做第 2 步。
+- **14 项全过**：服务端没问题，问题出在新版桌面端的变化上。做第 2 步。
 - **有失败**：问题在服务端（机器、CloudFront 或证书）。看日志：
   ```bash
   aws ssm start-session --target <InstanceId> --region ap-east-1

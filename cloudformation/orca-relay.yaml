@@ -317,6 +317,15 @@ Resources:
             Compress: false
             CachePolicyId: !Ref PassthroughCachePolicy
             OriginRequestPolicyId: !FindInMap [CloudFront, OriginRequestPolicy, AllViewerExceptHostHeader]
+          # Headless `orca auth login` (server sign-in requests and polling).
+          - PathPattern: /v1/server-sign-in/*
+            TargetOriginId: auth
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: false
+            CachePolicyId: !Ref PassthroughCachePolicy
+            OriginRequestPolicyId: !FindInMap [CloudFront, OriginRequestPolicy, AllViewerExceptHostHeader]
         DefaultCacheBehavior:
           TargetOriginId: relay
           ViewerProtocolPolicy: https-only

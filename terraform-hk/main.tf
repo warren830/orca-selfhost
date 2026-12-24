@@ -351,7 +351,7 @@ resource "aws_cloudfront_distribution" "relay" {
   }
 
   dynamic "ordered_cache_behavior" {
-    for_each = ["/v1/desktop/*", "/.well-known/*"]
+    for_each = ["/v1/desktop/*", "/.well-known/*", "/v1/server-sign-in/*"]
     content {
       path_pattern             = ordered_cache_behavior.value
       target_origin_id         = "auth"
